@@ -111,7 +111,7 @@ if __name__ == "__main__":
                     print(f"Saved data for {file}")
             else:
                 print(f"{output_file} already exists, skipping {file}")
-        except (RuntimeError, ValueError) as e:
+        except (RuntimeError, ValueError,IndexError, AttributeError) as e:
             print(f"Error with {file}:\n {repr(e)}")
             with open(f"{output_dir}/Failed_meshes.txt", "a") as f:
                 f.write(f"Error with {file}:\n {repr(e)}\n")
