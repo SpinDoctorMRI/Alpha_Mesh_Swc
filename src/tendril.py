@@ -88,13 +88,20 @@ class Tendril:
         transport: move points along the branch
     """
 
-    def __init__(self, nodes, swc, Delta):
+    def __init__(self, nodes, swc, Delta,include_end=True):
         self.nodes = nodes
         self.p = swc.position_data[nodes]
         self.r = swc.radius_data[nodes]
         self.Delta = Delta
-        self.make_splines()
+        self.include_end = include_end
         return None
+    
+    def get_length(self):
+        n = self.p.shape[0]
+        L= 0
+        for i in range(1, n):
+            L = L + norm(self.p[i] - self.p[i - 1])
+        return L
 
     def make_splines(self):
         """Make splines to interpolate position and radii of nodes"""
@@ -113,11 +120,16 @@ class Tendril:
         # s = np.array(s)
         # p = self.p[s]
         # t = t[s]/L
-        t = t / L
-        p = self.p
-        self.skeleton = scipy.interpolate.CubicSpline(
-            t, p, bc_type="natural", extrapolate=None
-        )
+        try:
+            t = t / L
+            p = self.p
+            self.skeleton = scipy.interpolate.CubicSpline(
+                t, p, bc_type="natural", extrapolate=None
+            )
+        except:
+            # print(self.p)
+            raise ValueError(f"Error with L = {L}")
+       
         # self.radius = scipy.interpolate.CubicSpline(t, self.r[s],bc_type = 'natural',extrapolate=None)
         self.radius = scipy.interpolate.CubicSpline(
             t, self.r, bc_type="natural", extrapolate=None
@@ -132,20 +144,25 @@ class Tendril:
             v_S: (N,3) array of vertices from a unit sphere mesh.
             f_S: (M,3) array of faces from a unit sphere mesh.
         """
-
+        self.make_splines()
         # Create initial disk and judge length of step size
-        n = int(max([5, np.floor(15 * np.mean(self.r))]))
+        # n = int(max([5, np.floor(15 * np.mean(self.r))]))
+        n=10
+        # print(f"Number of points = {n}")
         # n=5
         v0 = make_initial_vertices(self, n)
-        steps = int(
-            max(
-                [np.floor(self.L / (2 * np.pi * np.mean(self.r) / (np.sqrt(2) * n))), 3]
-            )
-        )
+        steps = max(3,min(3*self.nodes.shape[0],20))
+        # steps = int(
+        #     max(
+        #         [np.floor(self.L / (2 * np.pi * np.mean(self.r) / (np.sqrt(2) * n))), 3]
+        #     )
+        # )
+        # print(f"Number of steps {steps}")
 
         # Transport vertices along and create faces.
         v = [v0]
         f = []
+        # steps=1
         t = np.linspace(0, 1, steps)
         for i in range(1, steps):
             v1 = self.transport(t[i - 1], t[i], v0)
@@ -160,9 +177,10 @@ class Tendril:
         start = self.skeleton(x=0)
         end = self.skeleton(x=1)
         N = len(v)
-        v = np.vstack((v, self.r[0] * v_S + start, self.r[-1] * v_S + end))
-        f.append(f_S + N)
-        f.append(f_S + N + len(v_S))
+        if self.include_end:
+            v = np.vstack((v,  self.r[-1] * v_S + end))
+            f.append(f_S + N)
+        # f.append(f_S + N + len(v_S))
         f = np.vstack(f).astype(int)
         return v, f
 
